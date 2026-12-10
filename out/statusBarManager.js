@@ -1,0 +1,126 @@
+"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.StatusBarManager = void 0;
+const vscode = __importStar(require("vscode"));
+class StatusBarManager {
+    constructor(diffTracker) {
+        this.diffTracker = diffTracker;
+        this.baselineState = 'idle';
+        // Create status bar item on the right side
+        this.statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+        this.statusBarItem.command = 'diffTracker.toggleRecording';
+        this.statusBarItem.tooltip = '切换差异记录（Shift+Alt+D）';
+        // Listen to recording state changes
+        this.diffTracker.onDidChangeRecordingState(isRecording => {
+            this.updateStatusBar(isRecording);
+        });
+        this.diffTracker.onDidChangeBaselineState(state => {
+            this.updateBaselineStatus(state);
+        });
+        // 变更数量/来源变化时刷新状态栏
+        this.trackChangesListener = this.diffTracker.onDidTrackChanges(() => {
+            if (this.baselineState === 'building' || this.baselineState === 'ready') {
+                return;
+            }
+            this.updateStatusBar(this.diffTracker.getIsRecording());
+        });
+        // Initialize
+        this.updateStatusBar(this.diffTracker.getIsRecording());
+        this.statusBarItem.show();
+    }
+    buildChangeSummary() {
+        if (!this.diffTracker.getIsRecording()) {
+            return '';
+        }
+        const stats = this.diffTracker.getWriteSourceStats();
+        if (!stats || stats.total === 0) {
+            return '';
+        }
+        if (stats.external > 0) {
+            return ` · 外部写入 ${stats.external}`;
+        }
+        return ` · ${stats.total} 个文件`;
+    }
+    updateBaselineStatus(state) {
+        this.baselineState = state;
+        if (this.baselineReadyTimer) {
+            clearTimeout(this.baselineReadyTimer);
+            this.baselineReadyTimer = undefined;
+        }
+        if (state === 'building') {
+            this.statusBarItem.text = '$(sync~spin) 正在建立基线…';
+            this.statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+            return;
+        }
+        if (state === 'ready') {
+            this.statusBarItem.text = '$(check) 基线就绪';
+            this.statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+            this.baselineReadyTimer = setTimeout(() => {
+                this.baselineReadyTimer = undefined;
+                this.baselineState = 'active';
+                this.updateStatusBar(this.diffTracker.getIsRecording());
+            }, 3000);
+            return;
+        }
+        this.updateStatusBar(this.diffTracker.getIsRecording());
+    }
+    updateStatusBar(isRecording) {
+        if (this.baselineState === 'building' || this.baselineState === 'ready') {
+            return;
+        }
+        if (isRecording) {
+            this.statusBarItem.text = `$(circle-filled) 记录中${this.buildChangeSummary()}`;
+            this.statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+        }
+        else {
+            this.statusBarItem.text = '$(circle-outline) 未记录';
+            this.statusBarItem.backgroundColor = undefined;
+        }
+    }
+    dispose() {
+        if (this.baselineReadyTimer) {
+            clearTimeout(this.baselineReadyTimer);
+            this.baselineReadyTimer = undefined;
+        }
+        if (this.trackChangesListener) {
+            this.trackChangesListener.dispose();
+            this.trackChangesListener = undefined;
+        }
+        this.statusBarItem.dispose();
+    }
+}
+exports.StatusBarManager = StatusBarManager;
+//# sourceMappingURL=statusBarManager.js.map

@@ -1,0 +1,13 @@
+# 依赖与构建产物
+node_modules/
+*.vsix
+
+# Source Map 体积很大（仅 diffPanel.js.map 就 13MB），不需要入库
+*.map
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

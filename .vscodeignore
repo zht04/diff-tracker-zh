@@ -1,0 +1,17 @@
+# 打包时排除的内容（本包为已编译产物，不需要源码与开发文件）
+src/**
+test/**
+**/*.map
+**/*.ts
+tsconfig.json
+esbuild.webview.js
+.eslintrc*
+.eslintignore
+.gitignore
+.vscode/**
+.vscodeignore
+package-lock.json
+code_check*.md
+
+# 保留：out/、webview/、resources/、node_modules/diff、node_modules/ignore、
+# README.md、LICENSE.txt、THIRD-PARTY-NOTICES.md、LICENSES/

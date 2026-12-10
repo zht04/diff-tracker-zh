@@ -1,0 +1,393 @@
+{
+  "name": "diff-tracker-zh",
+  "displayName": "差异追踪 中文版（Diff Tracker CN）",
+  "description": "基于 DiffTracker（MIT）修改的中文版：自动记录、只显示外部写入（AI 改动）、全中文界面",
+  "version": "0.6.0",
+  "publisher": "zht",
+  "author": "zht（基于 Wizyoung 的 DiffTracker 修改）",
+  "icon": "resources/marketplace-icon-zh.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/your-github-name/DiffTracker"
+  },
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "onView:diffTracker.changesView",
+    "onView:diffTracker.settingsView",
+    "onCommand:diffTracker.toggleRecording",
+    "onCommand:diffTracker.startRecording",
+    "onCommand:diffTracker.stopRecording"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "diffTracker",
+          "title": "差异追踪",
+          "icon": "resources/record-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "diffTracker": [
+        {
+          "id": "diffTracker.changesView",
+          "name": "变更记录"
+        },
+        {
+          "id": "diffTracker.settingsView",
+          "name": "设置"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "差异追踪",
+      "properties": {
+        "diffTracker.showDeletedLinesBadge": {
+          "type": "boolean",
+          "default": true,
+          "description": "在行尾显示已删除行数的徽标"
+        },
+        "diffTracker.showCodeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "在变更块上方显示 CodeLens 操作（撤销/保留）"
+        },
+        "diffTracker.highlightAddedLines": {
+          "type": "boolean",
+          "default": true,
+          "description": "用绿色背景高亮新增行"
+        },
+        "diffTracker.highlightModifiedLines": {
+          "type": "boolean",
+          "default": true,
+          "description": "用蓝色背景高亮修改行"
+        },
+        "diffTracker.highlightWordChanges": {
+          "type": "boolean",
+          "default": true,
+          "description": "在修改行内高亮单词级改动"
+        },
+        "diffTracker.defaultOpenMode": {
+          "type": "string",
+          "default": "webview",
+          "enum": [
+            "webview",
+            "inline",
+            "sideBySide",
+            "original",
+            "splitOriginalWebview"
+          ],
+          "enumDescriptions": [
+            "打开可交互的网页视图差异面板",
+            "打开内联差异编辑器（只读）",
+            "打开 VS Code 左右对照差异编辑器",
+            "直接打开原始文件",
+            "左右分屏：左侧原始文件，右侧网页视图差异面板"
+          ],
+          "description": "在差异追踪中点击已变更文件时的默认打开方式"
+        },
+        "diffTracker.watchExclude": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "description": "文件监听的额外忽略规则（每项一条，gitignore 风格）"
+        },
+        "diffTracker.recordingMode": {
+          "type": "string",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "manual"
+          ],
+          "enumDescriptions": [
+            "打开工作区后自动开始记录，无需手动点击（配合 AI 编程推荐）",
+            "需要手动点击「开始记录」"
+          ],
+          "description": "记录模式：自动开始记录，或手动点击开始记录"
+        },
+        "diffTracker.showWriteSource": {
+          "type": "boolean",
+          "default": true,
+          "description": "在变更列表中标记改动来源（编辑器内修改 / 外部写入）"
+        },
+        "diffTracker.externalOnly": {
+          "type": "boolean",
+          "default": false,
+          "description": "变更列表只显示外部写入（如 AI 编程工具）的改动"
+        },
+        "diffTracker.recordScope": {
+          "type": "string",
+          "default": "external",
+          "enum": [
+            "external",
+            "all"
+          ],
+          "enumDescriptions": [
+            "只记录外部写入（推荐）：在编辑器里自己的修改会自动并入基线，不显示为变更",
+            "记录全部改动：编辑器和外部工具的写入都显示为变更"
+          ],
+          "description": "记录范围：只关注外部写入（如 AI 编程工具），或全部改动"
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "diffTracker.toggleRecording",
+        "title": "开始/停止记录",
+        "category": "差异追踪",
+        "icon": "$(record)"
+      },
+      {
+        "command": "diffTracker.startRecording",
+        "title": "开始记录",
+        "category": "差异追踪",
+        "icon": "$(record)"
+      },
+      {
+        "command": "diffTracker.stopRecording",
+        "title": "停止记录",
+        "category": "差异追踪",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "diffTracker.showDiffs",
+        "title": "显示差异",
+        "category": "差异追踪"
+      },
+      {
+        "command": "diffTracker.clearDiffs",
+        "title": "清空差异",
+        "category": "差异追踪"
+      },
+      {
+        "command": "diffTracker.revertAllChanges",
+        "title": "撤销全部更改",
+        "category": "差异追踪",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "diffTracker.keepAllChanges",
+        "title": "接受全部更改",
+        "category": "差异追踪",
+        "icon": "$(check)"
+      },
+      {
+        "command": "diffTracker.revertFile",
+        "title": "撤销本文件更改",
+        "category": "差异追踪",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "diffTracker.showInlineDiff",
+        "title": "显示内联差异",
+        "category": "差异追踪"
+      },
+      {
+        "command": "diffTracker.showSideBySideDiff",
+        "title": "显示左右对照差异",
+        "category": "差异追踪",
+        "icon": "$(split-horizontal)"
+      },
+      {
+        "command": "diffTracker.showSideBySideDiffActive",
+        "title": "显示左右对照差异（当前文件）",
+        "category": "差异追踪",
+        "icon": {
+          "dark": "resources/diff-sbs-dark.svg",
+          "light": "resources/diff-sbs-light.svg"
+        }
+      },
+      {
+        "command": "diffTracker.showInlineDiffActive",
+        "title": "显示内联差异（当前文件）",
+        "category": "差异追踪",
+        "icon": {
+          "dark": "resources/diff-inline-dark.svg",
+          "light": "resources/diff-inline-light.svg"
+        }
+      },
+      {
+        "command": "diffTracker.revertBlock",
+        "title": "撤销该变更块",
+        "category": "差异追踪"
+      },
+      {
+        "command": "diffTracker.keepBlock",
+        "title": "保留该变更块",
+        "category": "差异追踪"
+      },
+      {
+        "command": "diffTracker.goToBlock",
+        "title": "跳转到变更块",
+        "category": "差异追踪"
+      },
+      {
+        "command": "diffTracker.openOriginalFile",
+        "title": "打开原始文件",
+        "category": "差异追踪",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "diffTracker.openDiffDefault",
+        "title": "用差异追踪打开",
+        "category": "差异追踪"
+      },
+      {
+        "command": "diffTracker.revertAllBlocksInFile",
+        "title": "撤销本文件全部更改",
+        "category": "差异追踪"
+      },
+      {
+        "command": "diffTracker.keepAllBlocksInFile",
+        "title": "保留本文件全部更改",
+        "category": "差异追踪"
+      },
+      {
+        "command": "diffTracker.showWebviewDiff",
+        "title": "显示网页视图差异",
+        "category": "差异追踪",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "diffTracker.showWebviewDiffActive",
+        "title": "显示网页视图差异（当前文件）",
+        "category": "差异追踪",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "diffTracker.showOriginalAndWebviewSplit",
+        "title": "分屏显示：原始文件 | 差异面板",
+        "category": "差异追踪"
+      },
+      {
+        "command": "diffTracker.selectDefaultOpenMode",
+        "title": "选择默认打开方式",
+        "category": "差异追踪"
+      },
+      {
+        "command": "diffTracker.editWatchExcludes",
+        "title": "编辑监听忽略规则",
+        "category": "差异追踪"
+      },
+      {
+        "command": "diffTracker.selectRecordingMode",
+        "title": "选择记录模式（自动/手动）",
+        "category": "差异追踪",
+        "icon": "$(record)"
+      },
+      {
+        "command": "diffTracker.toggleExternalOnly",
+        "title": "切换：只看外部写入",
+        "category": "差异追踪",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "diffTracker.selectRecordScope",
+        "title": "选择记录范围（仅外部写入 / 全部）",
+        "category": "差异追踪",
+        "icon": "$(eye)"
+      }
+    ],
+    "menus": {
+      "view/item/context": [
+        {
+          "command": "diffTracker.openOriginalFile",
+          "when": "view == diffTracker.changesView && viewItem == changedFile",
+          "group": "inline"
+        },
+        {
+          "command": "diffTracker.showSideBySideDiff",
+          "when": "view == diffTracker.changesView && viewItem == changedFile",
+          "group": "inline"
+        },
+        {
+          "command": "diffTracker.revertFile",
+          "when": "view == diffTracker.changesView && viewItem == changedFile",
+          "group": "inline"
+        },
+        {
+          "command": "diffTracker.showWebviewDiff",
+          "when": "view == diffTracker.changesView && viewItem == changedFile",
+          "group": "inline"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "diffTracker.openDiffDefault",
+          "when": "resourceScheme == file && diffTracker.isRecording",
+          "group": "2_main@1"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "diffTracker.startRecording",
+          "when": "view == diffTracker.changesView && !diffTracker.isRecording",
+          "group": "navigation"
+        },
+        {
+          "command": "diffTracker.stopRecording",
+          "when": "view == diffTracker.changesView && diffTracker.isRecording",
+          "group": "navigation"
+        },
+        {
+          "command": "diffTracker.clearDiffs",
+          "when": "view == diffTracker.changesView",
+          "group": "navigation"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "diffTracker.showSideBySideDiffActive",
+          "when": "resourceScheme == file && diffTracker.isRecording",
+          "group": "navigation"
+        },
+        {
+          "command": "diffTracker.showInlineDiffActive",
+          "when": "resourceScheme == file && diffTracker.isRecording",
+          "group": "navigation"
+        },
+        {
+          "command": "diffTracker.showWebviewDiffActive",
+          "when": "resourceScheme == file && diffTracker.isRecording",
+          "group": "navigation"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "diffTracker.toggleRecording",
+        "key": "shift+alt+d",
+        "mac": "shift+option+d"
+      }
+    ]
+  },
+  "scripts": {},
+  "dependencies": {
+    "diff": "^8.0.3",
+    "ignore": "^5.3.2"
+  },
+  "__metadata": {
+    "installedTimestamp": 1796871390522,
+    "targetPlatform": "universal",
+    "size": 34447503
+  },
+  "license": "MIT",
+  "keywords": [
+    "diff",
+    "diff tracker",
+    "change tracking",
+    "中文",
+    "ai",
+    "code review"
+  ]
+}

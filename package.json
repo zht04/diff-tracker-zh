@@ -2,14 +2,18 @@
   "name": "diff-tracker-zh",
   "displayName": "差异追踪 中文版（Diff Tracker CN）",
   "description": "基于 DiffTracker（MIT）修改的中文版：自动记录、只显示外部写入（AI 改动）、全中文界面",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "publisher": "zht",
   "author": "zht（基于 Wizyoung 的 DiffTracker 修改）",
-  "icon": "resources/marketplace-icon-zh.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/your-github-name/DiffTracker"
+    "url": "https://github.com/zht04/diff-tracker-zh.git"
   },
+  "homepage": "https://github.com/zht04/diff-tracker-zh#readme",
+  "bugs": {
+    "url": "https://github.com/zht04/diff-tracker-zh/issues"
+  },
+  "icon": "resources/marketplace-icon-zh.png",
   "engines": {
     "vscode": "^1.80.0"
   },

@@ -15,3 +15,6 @@ code_check*.md
 
 # 保留：out/、webview/、resources/、node_modules/diff、node_modules/ignore、
 # README.md、LICENSE.txt、THIRD-PARTY-NOTICES.md、LICENSES/
+
+# 手工压缩的历史产物，避免被打进包
+*.zip

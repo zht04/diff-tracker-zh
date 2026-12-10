@@ -3,6 +3,8 @@
 > 本扩展是 [Wizyoung/DiffTracker](https://github.com/wizyoung/DiffTracker)（MIT 协议）的**非官方中文修改版**，
 > 在原作者版本基础上做了汉化与功能增强，详见下方「与原版的差异」。原作者不参与本版本维护。
 
+安装：[VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=zht.diff-tracker-zh) ｜ [GitHub Releases](https://github.com/zht04/diff-tracker-zh/releases) ｜ 源码：<https://github.com/zht04/diff-tracker-zh>
+
 Diff Tracker 是一款 VS Code 插件，用于记录文件改动，并提供三种查看方式：
 
 - 内联只读差异文档
@@ -86,7 +88,7 @@ Diff Tracker 是一款 VS Code 插件，用于记录文件改动，并提供三�
 
 ### 从 GitHub Releases 安装（推荐）
 
-1. 打开本仓库的 **Releases** 页面，下载最新版 `diff-tracker-zh-x.y.z.vsix`
+1. 打开 [Releases](https://github.com/zht04/diff-tracker-zh/releases) 页面，下载最新版 `diff-tracker-zh-x.y.z.vsix`
 2. 打开 VS Code / Trae / Cursor
 3. 扩展面板（`Ctrl+Shift+X`）→ 右上角 `...` → **从 VSIX 安装…** → 选中下载的文件
 4. 装完执行一次 `Ctrl+Shift+P` → **开发人员: 重新加载窗口**
@@ -96,7 +98,9 @@ Diff Tracker 是一款 VS Code 插件，用于记录文件改动，并提供三�
 命令行安装（等价）：
 
 ```bash
-code --install-extension diff-tracker-zh-0.6.0.vsix      # VS Code
+code --install-extension diff-tracker-zh-0.6.1.vsix      # VS Code
+# 按 ID 从市场安装（无需下载文件）
+code --install-extension zht.diff-tracker-zh
 # Trae：把 code 换成 trae 的可执行文件，或直接用图形界面安装
 ```
 
@@ -216,6 +220,11 @@ npx @vscode/vsce package    # 产出 diff-tracker-zh-x.y.z.vsix
 - 修复部分记录状态下监听忽略规则不刷新的问题
 - 监听更新复用快照过滤，避免跟踪二进制/超大文件
 - 修复监听流程中为不可跟踪的新建文件预置空基线的问题
+
+### 0.6.1
+
+- 修正 `repository` / `homepage` / `bugs` 链接（发布 0.6.0 时误留占位地址）
+- README 安装章节更新为 GitHub Releases
 
 ### 0.6.0（本中文修改版）
 

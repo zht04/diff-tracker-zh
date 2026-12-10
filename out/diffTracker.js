@@ -161,6 +161,46 @@ class DiffTracker {
         return this.writeSources.get(filePath);
     }
     /**
+     * 判定一条变更的类型：added（基线里没有这个文件）/ deleted（磁盘上已删除）/ modified。
+     * created / deleted 由文件监听事件直接给出，避免「空文件」被内容比较吞掉。
+     */
+    resolveChangeType(originalContent, currentContent, options) {
+        if (options?.deleted) {
+            return 'deleted';
+        }
+        if (options?.created) {
+            return 'added';
+        }
+        const originalText = originalContent ?? '';
+        const currentText = currentContent ?? '';
+        if (originalText.length === 0 && currentText.length > 0) {
+            return 'added';
+        }
+        if (originalText.length > 0 && currentText.length === 0) {
+            return 'deleted';
+        }
+        return 'modified';
+    }
+    getChangeType(filePath) {
+        return this.trackedChanges.get(filePath)?.changeType;
+    }
+    getChangeTypeStats() {
+        const stats = { added: 0, deleted: 0, modified: 0, total: 0 };
+        for (const change of this.trackedChanges.values()) {
+            stats.total++;
+            if (change.changeType === 'added') {
+                stats.added++;
+            }
+            else if (change.changeType === 'deleted') {
+                stats.deleted++;
+            }
+            else {
+                stats.modified++;
+            }
+        }
+        return stats;
+    }
+    /**
      * 记录范围：external = 只记录外部写入（编辑器内的自有修改自动并入基线）；
      * all = 编辑器和外部写入都记录。
      */
@@ -768,11 +808,13 @@ class DiffTracker {
             this.fileSnapshots.delete(filePath);
             return;
         }
-        if (!this.fileSnapshots.has(filePath)) {
+        // 基线里没有这个文件 => 这是「外部新建」，即使内容为空也要记一条
+        const knownAtBaseline = this.fileSnapshots.has(filePath);
+        if (!knownAtBaseline) {
             this.fileSnapshots.set(filePath, '');
         }
         this.externalWriteTimes.set(filePath, Date.now());
-        this.updateTrackedDiff(filePath, text, { source: 'external' });
+        this.updateTrackedDiff(filePath, text, { source: 'external', created: !knownAtBaseline });
     }
     async onExternalFileDeleted(uri) {
         if (!this.isRecording || !this.externalWatcherEnabled) {
@@ -785,12 +827,23 @@ class DiffTracker {
             return;
         }
         const filePath = uri.fsPath;
+        const tracked = this.trackedChanges.get(filePath);
+        // 本次会话里新建、又被删掉的文件：净变化为零，直接从列表里移除
+        if (tracked && tracked.changeType === 'added') {
+            this.fileSnapshots.delete(filePath);
+            this.deleteTrackedChange(filePath);
+            this.lineChanges.delete(filePath);
+            this.markLineChangesUpdated(filePath);
+            this.inlineViews.delete(filePath);
+            this.emitTrackChangesEvent({ removedFiles: [filePath] });
+            return;
+        }
         const originalContent = this.fileSnapshots.get(filePath);
         if (originalContent === undefined) {
             return;
         }
         this.externalWriteTimes.set(filePath, Date.now());
-        this.updateTrackedDiff(filePath, '', { source: 'external' });
+        this.updateTrackedDiff(filePath, '', { source: 'external', deleted: true });
     }
     async readFileAndUpdate(filePath, uri, source) {
         const text = await this.readFileSnapshot(uri);
@@ -828,7 +881,9 @@ class DiffTracker {
         const sameLogicalLines = originalModel.lines.length === currentModel.lines.length &&
             originalModel.lines.every((line, index) => line === currentModel.lines[index]);
         // Ignore pure EOL-style / final-EOL toggles and track only logical line changes.
-        if (sameLogicalLines) {
+        // 例外：新建的空文件 / 删除的空文件仍然要留下一条记录，否则用户看不到发生过什么。
+        const keepWhileEmpty = options?.created === true || options?.deleted === true;
+        if (sameLogicalLines && !keepWhileEmpty) {
             this.deleteTrackedChange(filePath);
             this.lineChanges.delete(filePath);
             this.markLineChangesUpdated(filePath);
@@ -847,12 +902,17 @@ class DiffTracker {
         const changes = Diff.diffLines(normalizedOriginal, normalizedCurrent);
         // 兼容 Windows 的反斜杠路径，避免树视图里显示完整路径
         const fileName = path.basename(filePath);
-        const isDeleted = originalContent.length > 0 && currentContent.length === 0;
+        // 变更类型：新增 / 删除 / 修改，供变更树、状态栏和差异面板区分显示
+        const changeType = this.resolveChangeType(originalContent, currentContent, options);
+        const isDeleted = changeType === 'deleted';
+        const isNew = changeType === 'added';
         this.setTrackedChange(filePath, {
             filePath,
             fileName,
             originalContent,
             currentContent,
+            changeType,
+            isNew,
             isDeleted,
             changes,
             writeSource: resolvedSource,
@@ -868,7 +928,7 @@ class DiffTracker {
         const changes = Array.from(this.trackedChanges.values());
         let revertedCount = 0;
         for (const change of changes) {
-            const restored = await this.restoreFileToContent(change.filePath, change.originalContent);
+            const restored = await this.revertSingleChange(change);
             if (restored) {
                 revertedCount++;
             }
@@ -904,7 +964,7 @@ class DiffTracker {
         if (!change) {
             return false;
         }
-        const restored = await this.restoreFileToContent(change.filePath, change.originalContent);
+        const restored = await this.revertSingleChange(change);
         if (!restored) {
             return false;
         }
@@ -914,6 +974,34 @@ class DiffTracker {
         this.inlineViews.delete(filePath);
         this.emitTrackChangesEvent({ removedFiles: [filePath] });
         return true;
+    }
+    /**
+     * 撤销单条变更：新增文件直接删掉（而不是留一个空文件），删除文件则从快照写回。
+     */
+    async revertSingleChange(change) {
+        if (change.changeType === 'added' && !change.originalContent) {
+            return this.deleteFileForRevert(change.filePath);
+        }
+        return this.restoreFileToContent(change.filePath, change.originalContent);
+    }
+    async deleteFileForRevert(filePath) {
+        const uri = vscode.Uri.file(filePath);
+        try {
+            await vscode.workspace.fs.delete(uri, { recursive: false, useTrash: true });
+            this.fileSnapshots.delete(filePath);
+            return true;
+        }
+        catch {
+            try {
+                await vscode.workspace.fs.delete(uri, { recursive: false, useTrash: false });
+                this.fileSnapshots.delete(filePath);
+                return true;
+            }
+            catch (error) {
+                console.error(`Failed to delete ${filePath} while reverting:`, error);
+                return false;
+            }
+        }
     }
     async restoreFileToContent(filePath, content) {
         const uri = vscode.Uri.file(filePath);

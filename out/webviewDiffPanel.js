@@ -107,7 +107,11 @@ class WebviewDiffPanel {
     update(filePath) {
         this.filePath = filePath;
         const fileName = filePath.split('/').pop() || filePath.split('\\').pop() || 'file';
-        this.panel.title = `差异：${fileName}`;
+        const change = this.diffTracker.getTrackedChanges().find(c => c.filePath === filePath);
+        const typeLabel = change?.changeType === 'added'
+            ? '（新增文件）'
+            : (change?.changeType === 'deleted' ? '（已删除）' : '');
+        this.panel.title = `差异：${fileName}${typeLabel}`;
         if (this.isInitialized) {
             // Send incremental update instead of regenerating HTML
             this.sendDataUpdate();

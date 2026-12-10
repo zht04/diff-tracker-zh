@@ -69,10 +69,21 @@ class StatusBarManager {
         if (!stats || stats.total === 0) {
             return '';
         }
-        if (stats.external > 0) {
-            return ` · 外部写入 ${stats.external}`;
+        const typeStats = typeof this.diffTracker.getChangeTypeStats === 'function'
+            ? this.diffTracker.getChangeTypeStats()
+            : undefined;
+        const marks = [];
+        if (typeStats?.added) {
+            marks.push(`新增 ${typeStats.added}`);
         }
-        return ` · ${stats.total} 个文件`;
+        if (typeStats?.deleted) {
+            marks.push(`删除 ${typeStats.deleted}`);
+        }
+        const suffix = marks.length > 0 ? `（${marks.join(' · ')}）` : '';
+        if (stats.external > 0) {
+            return ` · 外部写入 ${stats.external}${suffix}`;
+        }
+        return ` · ${stats.total} 个文件${suffix}`;
     }
     updateBaselineStatus(state) {
         this.baselineState = state;

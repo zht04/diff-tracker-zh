@@ -92,8 +92,8 @@ class DiffTreeDataProvider {
                 title: '撤销全部更改'
             };
             revertButton.iconPath = new vscode.ThemeIcon('discard');
-            revertButton.tooltip = `将全部 ${changes.length} 个文件恢复为原始状态`;
-            revertButton.description = `${changes.length} 个文件`;
+            revertButton.tooltip = `将全部 ${changes.length} 个文件恢复为原始状态（新增的文件会被删除）`;
+            revertButton.description = this.describeChanges(changes);
             items.push(revertButton);
             const keepButton = new TreeItem('接受全部更改', vscode.TreeItemCollapsibleState.None);
             keepButton.command = {
@@ -102,7 +102,7 @@ class DiffTreeDataProvider {
             };
             keepButton.iconPath = new vscode.ThemeIcon('check');
             keepButton.tooltip = `将全部 ${changes.length} 个文件接受为新基线`;
-            keepButton.description = `${changes.length} 个文件`;
+            keepButton.description = this.describeChanges(changes);
             items.push(keepButton);
             const actionsHeader = new TreeItem('操作', vscode.TreeItemCollapsibleState.None);
             actionsHeader.tooltip = '操作快捷入口';
@@ -152,21 +152,28 @@ class DiffTreeDataProvider {
         return item;
     }
     createFileItem(fileDiff) {
-        const displayName = fileDiff.isDeleted ? `${fileDiff.fileName} [已删除]` : fileDiff.fileName;
+        const typeInfo = this.getChangeTypeInfo(fileDiff);
+        const displayName = typeInfo.suffix ? `${fileDiff.fileName} ${typeInfo.suffix}` : fileDiff.fileName;
         const item = new TreeItem(displayName, vscode.TreeItemCollapsibleState.None);
         item.filePath = fileDiff.filePath;
         item.isDeleted = fileDiff.isDeleted;
+        item.changeType = typeInfo.type;
         item.resourceUri = vscode.Uri.file(fileDiff.filePath);
-        item.iconPath = vscode.ThemeIcon.File;
+        // 图标用三套形状 + 颜色区分：新增（绿 +）/ 删除（红 -）/ 修改（蓝 ~）
+        item.iconPath = new vscode.ThemeIcon(typeInfo.icon, new vscode.ThemeColor(typeInfo.color));
         const showWriteSource = vscode.workspace.getConfiguration('diffTracker').get('showWriteSource', true);
         const sourceLabel = showWriteSource ? this.getWriteSourceLabel(fileDiff.writeSource) : '';
         const tooltipLines = [fileDiff.filePath];
-        if (fileDiff.isDeleted) {
-            tooltipLines.push('已从磁盘删除');
+        if (typeInfo.tooltip) {
+            tooltipLines.push(typeInfo.tooltip);
         }
+        const descriptionParts = [];
         if (sourceLabel) {
-            item.description = sourceLabel;
+            descriptionParts.push(sourceLabel);
             tooltipLines.push(`改动来源：${this.getWriteSourceTooltip(fileDiff.writeSource)}`);
+        }
+        if (descriptionParts.length > 0) {
+            item.description = descriptionParts.join(' · ');
         }
         item.tooltip = tooltipLines.join('\n');
         // Open with configured default mode
@@ -178,6 +185,62 @@ class DiffTreeDataProvider {
         // Add side-by-side button in context menu
         item.contextValue = 'changedFile';
         return item;
+    }
+    /**
+     * 变更类型展示信息。老版本的记录没有 changeType 字段，这里按内容兜底判断。
+     */
+    /**
+     * 「N 个文件」+ 新增/删除拆分，挂在批量操作按钮右侧。
+     */
+    describeChanges(changes) {
+        const added = changes.filter(change => {
+            const type = change.changeType ?? (change.isDeleted ? 'deleted' : (change.isNew ? 'added' : 'modified'));
+            return type === 'added';
+        }).length;
+        const deleted = changes.filter(change => {
+            const type = change.changeType ?? (change.isDeleted ? 'deleted' : (change.isNew ? 'added' : 'modified'));
+            return type === 'deleted';
+        }).length;
+        const parts = [`${changes.length} 个文件`];
+        if (added > 0) {
+            parts.push(`新增 ${added}`);
+        }
+        if (deleted > 0) {
+            parts.push(`删除 ${deleted}`);
+        }
+        return parts.join(' · ');
+    }
+    getChangeTypeInfo(fileDiff) {
+        const type = fileDiff.changeType ?? (fileDiff.isDeleted ? 'deleted' : (fileDiff.isNew ? 'added' : 'modified'));
+        switch (type) {
+            case 'added':
+                return {
+                    type: 'added',
+                    suffix: '[新增]',
+                    badge: '新增',
+                    icon: 'diff-added',
+                    color: 'gitDecoration.addedResourceForeground',
+                    tooltip: '新增文件：基线里没有这个文件，整份内容都是后来加的（点「撤销」会删除该文件）'
+                };
+            case 'deleted':
+                return {
+                    type: 'deleted',
+                    suffix: '[已删除]',
+                    badge: '已删除',
+                    icon: 'diff-removed',
+                    color: 'gitDecoration.deletedResourceForeground',
+                    tooltip: '已从磁盘删除（点「撤销」会按基线内容把文件写回来）'
+                };
+            default:
+                return {
+                    type: 'modified',
+                    suffix: '',
+                    badge: '',
+                    icon: 'diff-modified',
+                    color: 'gitDecoration.modifiedResourceForeground',
+                    tooltip: ''
+                };
+        }
     }
     getWriteSourceLabel(source) {
         switch (source) {

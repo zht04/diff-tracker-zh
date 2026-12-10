@@ -106,6 +106,13 @@ class SettingsTreeDataProvider {
                 ]
             },
             {
+                id: 'recording',
+                label: '记录',
+                items: [
+                    { key: 'ignoreVcsOperations', label: '忽略版本管理操作（git/svn）' }
+                ]
+            },
+            {
                 id: 'tools',
                 label: '工具',
                 items: [

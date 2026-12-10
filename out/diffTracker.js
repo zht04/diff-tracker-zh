@@ -71,6 +71,12 @@ class DiffTracker {
         this.editorWriteTimes = new Map();
         this.editorActivityTimes = new Map();
         this.externalWriteTimes = new Map();
+        // 版本管理操作识别：git / svn / hg 的检出、拉取、切分支会整片写盘，
+        // 这些写入不应被算作「外部改动」，用仓库元数据的修改时间做判定
+        this.vcsRootCache = new Map();
+        this.vcsActivityCache = new Map();
+        this.vcsActivityWindowMs = 4000;
+        this.vcsSuppressedCount = 0;
         this._onDidChangeRecordingState = new vscode.EventEmitter();
         this._onDidTrackChanges = new vscode.EventEmitter();
         this._onDidChangeBaselineState = new vscode.EventEmitter();
@@ -210,6 +216,148 @@ class DiffTracker {
     }
     isOnlyExternalScope() {
         return this.getRecordScope() === 'external';
+    }
+    /**
+     * 是否忽略版本管理操作（git / svn / hg）产生的写入，默认开启。
+     */
+    isVcsIgnoreEnabled() {
+        return vscode.workspace.getConfiguration('diffTracker').get('ignoreVcsOperations', true);
+    }
+    /**
+     * 从文件所在目录向上找版本库根，返回 { type, root, meta }。
+     * meta 对 git 是真正的 .git 目录（支持 worktree / submodule 的 .git 文件）。
+     */
+    findVcsInfo(startDir) {
+        let current = startDir;
+        for (let depth = 0; depth < 12; depth++) {
+            if (this.vcsRootCache.has(current)) {
+                const cached = this.vcsRootCache.get(current);
+                if (cached) {
+                    return cached;
+                }
+            }
+            else {
+                const info = this.detectVcsAt(current);
+                this.vcsRootCache.set(current, info ?? null);
+                if (info) {
+                    return info;
+                }
+            }
+            const parent = path.dirname(current);
+            if (!parent || parent === current) {
+                break;
+            }
+            current = parent;
+        }
+        return undefined;
+    }
+    detectVcsAt(dir) {
+        const gitPath = path.join(dir, '.git');
+        if (fs.existsSync(gitPath)) {
+            let gitDir = gitPath;
+            try {
+                if (fs.statSync(gitPath).isFile()) {
+                    const content = fs.readFileSync(gitPath, 'utf8');
+                    const match = /gitdir:\s*(.+)/.exec(content);
+                    if (match) {
+                        gitDir = path.resolve(dir, match[1].trim());
+                    }
+                }
+            }
+            catch {
+                // 读不到就按普通 .git 目录处理
+            }
+            return { type: 'git', root: dir, meta: gitDir };
+        }
+        const svnPath = path.join(dir, '.svn');
+        if (fs.existsSync(svnPath)) {
+            return { type: 'svn', root: dir, meta: svnPath };
+        }
+        const hgPath = path.join(dir, '.hg');
+        if (fs.existsSync(hgPath)) {
+            return { type: 'hg', root: dir, meta: hgPath };
+        }
+        return undefined;
+    }
+    /**
+     * 版本库元数据文件清单。只挑「内容真的被改写时才变化」的文件，
+     * 故意不包含 git 的 index —— 编辑器/工具频繁跑 git status 会刷新它的时间，
+     * 拿它判断会误伤 AI 的真实写入。
+     */
+    getVcsMarkers(info) {
+        if (!info) {
+            return [];
+        }
+        if (info.type === 'git') {
+            return ['HEAD', 'ORIG_HEAD', 'FETCH_HEAD', 'logs/HEAD', 'index.lock', 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply']
+                .map(name => path.join(info.meta, name));
+        }
+        if (info.type === 'svn') {
+            // wc.db 是 1.7+ 的单库；entries 兼容 1.6 及更早的每目录元数据
+            return ['wc.db', 'wc.db-journal', 'wc.db-wal', 'wc.db-shm', 'svn-commit.tmp', 'tmp', 'entries']
+                .map(name => path.join(info.meta, name));
+        }
+        if (info.type === 'hg') {
+            return ['dirstate', 'wlock', 'last-message.txt']
+                .map(name => path.join(info.meta, name));
+        }
+        return [];
+    }
+    /**
+     * 这个文件的写入是否来自版本管理操作（检出 / 拉取 / 切分支 / 更新）。
+     */
+    hasRecentVcsActivity(filePath) {
+        if (!this.isVcsIgnoreEnabled()) {
+            return false;
+        }
+        const now = Date.now();
+        const cached = this.vcsActivityCache.get(filePath);
+        if (cached && now - cached.at <= 500) {
+            return cached.active;
+        }
+        const info = this.findVcsInfo(path.dirname(filePath));
+        let active = false;
+        if (info) {
+            for (const marker of this.getVcsMarkers(info)) {
+                try {
+                    const stat = fs.statSync(marker);
+                    if (now - stat.mtimeMs <= this.vcsActivityWindowMs) {
+                        active = true;
+                        break;
+                    }
+                }
+                catch {
+                    // 标记文件不存在，跳过
+                }
+            }
+        }
+        if (this.vcsActivityCache.size > 5000) {
+            this.vcsActivityCache.clear();
+        }
+        this.vcsActivityCache.set(filePath, { at: now, active });
+        return active;
+    }
+    getVcsSuppressedCount() {
+        return this.vcsSuppressedCount;
+    }
+    /**
+     * 版本管理操作的写入：直接并入基线，不产生变更记录。
+     */
+    absorbVcsWrite(filePath, content) {
+        this.vcsSuppressedCount++;
+        this.fileSnapshots.set(filePath, content);
+        const hadTracked = this.trackedChanges.has(filePath);
+        const hadLineChanges = this.lineChanges.has(filePath);
+        const hadInlineView = this.inlineViews.has(filePath);
+        this.deleteTrackedChange(filePath);
+        this.lineChanges.delete(filePath);
+        this.inlineViews.delete(filePath);
+        this.markLineChangesUpdated(filePath);
+        if (hadTracked || hadLineChanges || hadInlineView) {
+            this.resetChangeBlocksCaches();
+            this.emitTrackChangesEvent({ removedFiles: [filePath], baselineChanged: true });
+        }
+        return true;
     }
     /**
      * 编辑器内的自有修改不产生差异记录，直接并入基线（只记录外部写入时使用）。
@@ -437,6 +585,8 @@ class DiffTracker {
     getDefaultExcludePatterns() {
         return [
             '**/.git/**',
+            '**/.svn/**',
+            '**/.hg/**',
             '**/node_modules/**',
             '**/out/**',
             '**/dist/**',
@@ -803,6 +953,17 @@ class DiffTracker {
             return;
         }
         const filePath = uri.fsPath;
+        // 版本管理操作（检出 / 拉取）新建的文件：并入基线，不当作「AI 新建」
+        if (this.hasRecentVcsActivity(filePath)) {
+            const vcsText = await this.readFileSnapshot(uri);
+            if (vcsText !== null) {
+                this.absorbVcsWrite(filePath, vcsText);
+            }
+            else {
+                this.fileSnapshots.delete(filePath);
+            }
+            return;
+        }
         const text = await this.readFileSnapshot(uri);
         if (text === null) {
             this.fileSnapshots.delete(filePath);
@@ -827,6 +988,20 @@ class DiffTracker {
             return;
         }
         const filePath = uri.fsPath;
+        // 版本管理操作删除的文件（切分支、更新到旧版本）：静默并入基线
+        if (this.hasRecentVcsActivity(filePath)) {
+            const hadTrackedChange = this.trackedChanges.has(filePath);
+            this.vcsSuppressedCount++;
+            this.fileSnapshots.delete(filePath);
+            this.deleteTrackedChange(filePath);
+            this.lineChanges.delete(filePath);
+            this.markLineChangesUpdated(filePath);
+            this.inlineViews.delete(filePath);
+            if (hadTrackedChange) {
+                this.emitTrackChangesEvent({ removedFiles: [filePath], baselineChanged: true });
+            }
+            return;
+        }
         const tracked = this.trackedChanges.get(filePath);
         // 本次会话里新建、又被删掉的文件：净变化为零，直接从列表里移除
         if (tracked && tracked.changeType === 'added') {
@@ -865,6 +1040,11 @@ class DiffTracker {
         const resolvedSource = this.resolveWriteSource(filePath, options?.source);
         // 只记录外部写入：编辑器内的自有修改不产生差异，直接并入基线
         if (this.isOnlyExternalScope() && resolvedSource === 'editor' && this.absorbEditorWrite(filePath, currentContent)) {
+            return;
+        }
+        // 版本管理操作（git checkout / svn update / hg update 等）整片写盘，不算外部改动
+        if (resolvedSource !== 'editor' && this.hasRecentVcsActivity(filePath)) {
+            this.absorbVcsWrite(filePath, currentContent);
             return;
         }
         const hadTrackedChange = this.trackedChanges.has(filePath);

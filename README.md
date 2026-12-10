@@ -18,6 +18,7 @@ Diff Tracker 是一款 VS Code 插件，用于记录文件改动，并提供三�
 - **只显示外部写入**：`diffTracker.recordScope` 默认 `external`，自己在编辑器里敲的代码自动并入基线、不产生变更记录，只有 AI 等外部工具写盘才显示（识别依据：保存事件 + 文档是否变脏 + 文件监听时间窗）
 - **改动来源标记**：每个文件标注「外部写入 / 编辑器 / 编辑器+外部」，状态栏显示 `记录中 · 外部写入 N`
 - **新增 / 删除一目了然**：AI 新建的文件标 `[新增]`（绿 + 图标），被删掉的文件标 `[已删除]`（红 - 图标），普通修改为蓝色 ~ 图标；状态栏同时给出「新增 N · 删除 N」计数
+- **忽略版本管理操作**：`git pull` / `git checkout` / `git switch` / `svn update` / `hg update` 整片写盘的代码不算外部改动，自动并入基线（`diffTracker.ignoreVcsOperations`，默认开启）；`.svn` / `.hg` 内部文件也默认排除
 - **网页差异面板工具栏改两行**：文件名独占一行，按钮另起一行并自动换行，窄面板下按钮不再被裁切
 - 修复 Windows 下变更树显示完整路径的问题（`split('/')` → `path.basename()`）
 
@@ -59,6 +60,11 @@ Diff Tracker 是一款 VS Code 插件，用于记录文件改动，并提供三�
    - 外部工具改过、你又在这个文件里手动改 → 仍然保留（标注 **编辑器+外部**），不会把 AI 的改动吞掉
 3. **状态栏**显示 `记录中 · 外部写入 N`，扫一眼就知道这一轮 AI 动了几个文件。
 4. 列表里还有 **列表筛选：只看外部写入**（`diffTracker.externalOnly`），在 `recordScope = all` 时可用来临时隐藏自己改的文件。
+5. **版本管理操作不算外部改动**：`diffTracker.ignoreVcsOperations` 默认开启。执行 `git pull` / `git checkout` / `git switch` / `svn update` / `hg update` 时，整片写盘的文件会被识别为版本管理操作、直接并入基线，不会在列表里冒出一堆「外部写入」。
+   - 判定依据：仓库元数据在最近几秒内被改写（git 的 `HEAD`、`logs/HEAD`、`ORIG_HEAD`、`FETCH_HEAD`、`index.lock`、merge/rebase 标记；svn 的 `wc.db` 及其事务日志、`tmp/`；hg 的 `dirstate`、`wlock`）
+   - 故意不看 git 的 `index`：编辑器里的 Git 扩展频繁跑 `git status` 会刷新它的时间，用它判断会把 AI 的真实写入一起误伤
+   - `.git` / `.svn` / `.hg` 目录本身默认被排除，不会在列表里出现
+   - 想恢复旧行为（版本管理写入也记录），把这一项关掉，或在侧边栏 **设置 → 记录** 里取消勾选
 
 > 说明：来源判定结合了「编辑器保存事件」「文档是否变脏」「文件监听时间窗」三个信号。编辑器保存会同时触发文件监听，插件用保存事件把这类写入归为「编辑器」；没有任何保存事件、只由文件监听捕获的写入才归为「外部写入」。外部写入导致编辑器自动重载时不会让文档变脏，因此不会误判成编辑器改动。
 
@@ -137,6 +143,7 @@ npx @vscode/vsce package    # 产出 diff-tracker-zh-x.y.z.vsix
 | `diffTracker.showWriteSource` | `true` | 在变更列表中标记改动来源（编辑器 / 外部写入） |
 | `diffTracker.externalOnly` | `false` | 变更列表只显示外部写入（如 AI 编程工具）的改动 |
 | `diffTracker.recordScope` | `external` | 记录范围：`external` 只记录外部写入（自己的修改并入基线，不显示）；`all` 全部记录 |
+| `diffTracker.ignoreVcsOperations` | `true` | 忽略版本管理操作（git / svn / hg 的检出、拉取、切分支）产生的写入，自动并入基线 |
 
 你可以在侧边栏的 **设置** 面板中开关显示/高亮选项，并通过 **编辑监听忽略规则** 维护忽略规则。
 
@@ -229,6 +236,8 @@ npx @vscode/vsce package    # 产出 diff-tracker-zh-x.y.z.vsix
 - 修复外部新建的文件被当成普通修改、看不出是新增的问题
 - 修复外部新建的空文件完全不进列表的问题
 - 「撤销」新增文件时直接删除文件，不再留下空文件
+- 新增 `diffTracker.ignoreVcsOperations`（默认开启）：`git pull` / `git checkout` / `svn update` / `hg update` 拉下来的代码不再算作外部改动，依据 `.git` 的 HEAD、reflog、FETCH_HEAD、index.lock 与 `.svn` 的 wc.db 事务日志判定
+- 默认排除 `.svn` / `.hg` 内部文件，SVN 工作副本不再产生噪音
 
 ### 0.6.1
 

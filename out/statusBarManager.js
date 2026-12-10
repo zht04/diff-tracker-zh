@@ -112,6 +112,12 @@ class StatusBarManager {
         if (this.baselineState === 'building' || this.baselineState === 'ready') {
             return;
         }
+        const vcsSuppressed = typeof this.diffTracker.getVcsSuppressedCount === 'function'
+            ? this.diffTracker.getVcsSuppressedCount()
+            : 0;
+        this.statusBarItem.tooltip = vcsSuppressed > 0
+            ? `切换差异记录（Shift+Alt+D）\n本次会话已忽略 ${vcsSuppressed} 次版本管理操作（git/svn）的写入`
+            : '切换差异记录（Shift+Alt+D）';
         if (isRecording) {
             this.statusBarItem.text = `$(circle-filled) 记录中${this.buildChangeSummary()}`;
             this.statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');

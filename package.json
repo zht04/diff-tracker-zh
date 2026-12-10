@@ -141,6 +141,12 @@
             "记录全部改动：编辑器和外部工具的写入都显示为变更"
           ],
           "description": "记录范围：只关注外部写入（如 AI 编程工具），或全部改动"
+        },
+        "diffTracker.ignoreVcsOperations": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "忽略版本管理操作产生的写入：`git pull` / `git checkout` / `git switch` / `svn update` / `hg update` 这类整片写盘不算外部改动，会自动并入基线。判定方式：仓库元数据（`.git` 里的 HEAD、reflog、FETCH_HEAD、index.lock；`.svn` 里的 wc.db 与事务日志；`.hg` 里的 dirstate）在最近几秒内被改写。",
+          "description": "忽略版本管理操作（git / svn / hg）拉下来的代码改动，不显示为外部写入"
         }
       }
     },

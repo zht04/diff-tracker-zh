@@ -66,18 +66,37 @@ class StatusBarManager {
         this.changeNavItem.command = 'diffTracker.showFileActions';
         this.changeNavItem.text = '$(diff) 处理变更';
         this.changeNavItem.tooltip = '点击选择：下一处 / 上一处 / 全部保留 / 全部撤销\nF7 直接跳到下一处，Shift+F7 上一处\n只在当前文件有未处理变更时出现';
+        // 文件顶部的 CodeLens 工具条会跟着代码一起滚动，滚到下面时就看不见了。
+        // CodeLens / 装饰层都做不到「悬浮固定」，所以把两个整文件动作再放一份到状态栏：
+        // 状态栏不随编辑区滚动，任何时候都是一次点击。
+        this.keepAllItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 98);
+        this.keepAllItem.command = 'diffTracker.keepAllBlocksInFile';
+        this.keepAllItem.text = '$(check) 全部保留';
+        this.keepAllItem.tooltip = '接受当前文件的全部变更';
+        this.revertAllItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 97);
+        this.revertAllItem.command = 'diffTracker.revertAllBlocksInFile';
+        this.revertAllItem.text = '$(discard) 全部撤销';
+        this.revertAllItem.tooltip = '把当前文件的全部变更还原为基线内容';
+    }
+    getFileActionItems() {
+        return [this.changeNavItem, this.keepAllItem, this.revertAllItem].filter(Boolean);
     }
     updateChangeNav(hasChanges, blockCount) {
-        if (!this.changeNavItem) {
+        const items = this.getFileActionItems();
+        if (items.length === 0) {
             return;
         }
         if (!hasChanges || !blockCount) {
-            this.changeNavItem.hide();
+            items.forEach(item => item.hide());
             return;
         }
         this.changeNavItem.text = `$(diff) ${blockCount} 处变更`;
-        this.changeNavItem.show();
+        this.changeNavItem.tooltip = `当前文件有 ${blockCount} 处未处理的变更\n点击展开：上一处 / 下一处 / 全部保留 / 全部撤销\nF7 下一处 · Shift+F7 上一处`;
+        this.keepAllItem.tooltip = `接受当前文件的全部 ${blockCount} 处变更`;
+        this.revertAllItem.tooltip = `把当前文件的全部 ${blockCount} 处变更还原为基线内容`;
+        items.forEach(item => item.show());
     }
+    /** 只在「当前文件有变更」时提供状态栏动作，供快捷键 when 条件使用 */
     buildChangeSummary() {
         if (!this.diffTracker.getIsRecording()) {
             return '';
@@ -154,10 +173,10 @@ class StatusBarManager {
             this.trackChangesListener = undefined;
         }
         this.statusBarItem.dispose();
-        if (this.changeNavItem) {
-            this.changeNavItem.dispose();
-            this.changeNavItem = undefined;
-        }
+        this.getFileActionItems().forEach(item => item.dispose());
+        this.changeNavItem = undefined;
+        this.keepAllItem = undefined;
+        this.revertAllItem = undefined;
     }
 }
 exports.StatusBarManager = StatusBarManager;

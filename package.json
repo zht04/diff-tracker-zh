@@ -2,7 +2,7 @@
   "name": "diff-tracker-zh",
   "displayName": "差异追踪 中文版（Diff Tracker CN）",
   "description": "基于 DiffTracker（MIT）修改的中文版：自动记录、只显示外部写入（AI 改动）、全中文界面",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "publisher": "zht",
   "author": "zht（基于 Wizyoung 的 DiffTracker 修改）",
   "repository": {
@@ -404,19 +404,34 @@
       ],
       "editor/title": [
         {
+          "command": "diffTracker.goToNextChange",
+          "when": "diffTracker.hasFileChanges",
+          "group": "navigation@1"
+        },
+        {
+          "command": "diffTracker.keepAllBlocksInFile",
+          "when": "diffTracker.hasFileChanges",
+          "group": "navigation@2"
+        },
+        {
+          "command": "diffTracker.revertAllBlocksInFile",
+          "when": "diffTracker.hasFileChanges",
+          "group": "navigation@3"
+        },
+        {
           "command": "diffTracker.showSideBySideDiffActive",
           "when": "resourceScheme == file && diffTracker.isRecording",
-          "group": "navigation"
+          "group": "navigation@11"
         },
         {
           "command": "diffTracker.showInlineDiffActive",
           "when": "resourceScheme == file && diffTracker.isRecording",
-          "group": "navigation"
+          "group": "navigation@12"
         },
         {
           "command": "diffTracker.showWebviewDiffActive",
           "when": "resourceScheme == file && diffTracker.isRecording",
-          "group": "navigation"
+          "group": "navigation@13"
         }
       ],
       "editor/context": [

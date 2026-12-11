@@ -95,29 +95,9 @@ class DiffCodeLensProvider {
             return [];
         }
         const codeLenses = [];
-        // 文件级工具条：放在文件第一行上方，等于「文件内的操作栏」。
-        // 标题里用 $(icon) —— Trae/VS Code 会把 CodeLens 标题里的 $(xxx) 渲染成图标，
-        // 这样它看起来是三个按钮而不是一行灰色文字。只留三个：CodeLens 一行放不下会被裁，
-        // 其余动作在 F7 / 状态栏 / 右键菜单里。
-        const topRange = new vscode.Range(0, 0, 0, 0);
-        codeLenses.push(new vscode.CodeLens(topRange, {
-            title: '$(arrow-down) 下一处',
-            command: 'diffTracker.goToNextChange',
-            arguments: [],
-            tooltip: `跳到下一处变更（F7）· 本文件共 ${blocks.length} 处`
-        }));
-        codeLenses.push(new vscode.CodeLens(topRange, {
-            title: '$(check) 全部保留',
-            command: 'diffTracker.keepAllBlocksInFile',
-            arguments: [filePath],
-            tooltip: '接受本文件的全部更改'
-        }));
-        codeLenses.push(new vscode.CodeLens(topRange, {
-            title: '$(discard) 全部撤销',
-            command: 'diffTracker.revertAllBlocksInFile',
-            arguments: [filePath],
-            tooltip: '撤销本文件的全部更改'
-        }));
+        // 文件级工具条已移除：CodeLens 挂在行上、会跟着代码滚走，
+        // 「下一处 / 全部保留 / 全部撤销」现在放在编辑器标签栏与状态栏，任何位置都点得到。
+        // 这里只保留每处变更自己的「撤销 / 保留 / 第 N 处」标记。
         // Block-level actions
         blocks.forEach((block, index) => {
             // Position CodeLens at the start of the block

@@ -67,19 +67,23 @@ class StatusBarManager {
         this.changeNavItem.text = '$(diff) 处理变更';
         this.changeNavItem.tooltip = '点击选择：下一处 / 上一处 / 全部保留 / 全部撤销\nF7 直接跳到下一处，Shift+F7 上一处\n只在当前文件有未处理变更时出现';
         // 文件顶部的 CodeLens 工具条会跟着代码一起滚动，滚到下面时就看不见了。
-        // CodeLens / 装饰层都做不到「悬浮固定」，所以把两个整文件动作再放一份到状态栏：
+        // CodeLens / 装饰层都做不到「悬浮固定」，所以把三个整文件动作再放一份到状态栏：
         // 状态栏不随编辑区滚动，任何时候都是一次点击。
-        this.keepAllItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 98);
+        this.nextItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 98);
+        this.nextItem.command = 'diffTracker.goToNextChange';
+        this.nextItem.text = '$(arrow-down) 下一处';
+        this.nextItem.tooltip = '跳到下一处变更（F7）';
+        this.keepAllItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 97);
         this.keepAllItem.command = 'diffTracker.keepAllBlocksInFile';
         this.keepAllItem.text = '$(check) 全部保留';
         this.keepAllItem.tooltip = '接受当前文件的全部变更';
-        this.revertAllItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 97);
+        this.revertAllItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 96);
         this.revertAllItem.command = 'diffTracker.revertAllBlocksInFile';
         this.revertAllItem.text = '$(discard) 全部撤销';
         this.revertAllItem.tooltip = '把当前文件的全部变更还原为基线内容';
     }
     getFileActionItems() {
-        return [this.changeNavItem, this.keepAllItem, this.revertAllItem].filter(Boolean);
+        return [this.changeNavItem, this.nextItem, this.keepAllItem, this.revertAllItem].filter(Boolean);
     }
     updateChangeNav(hasChanges, blockCount) {
         const items = this.getFileActionItems();
@@ -92,6 +96,7 @@ class StatusBarManager {
         }
         this.changeNavItem.text = `$(diff) ${blockCount} 处变更`;
         this.changeNavItem.tooltip = `当前文件有 ${blockCount} 处未处理的变更\n点击展开：上一处 / 下一处 / 全部保留 / 全部撤销\nF7 下一处 · Shift+F7 上一处`;
+        this.nextItem.tooltip = `跳到下一处变更（F7）· 本文件共 ${blockCount} 处`;
         this.keepAllItem.tooltip = `接受当前文件的全部 ${blockCount} 处变更`;
         this.revertAllItem.tooltip = `把当前文件的全部 ${blockCount} 处变更还原为基线内容`;
         items.forEach(item => item.show());
@@ -175,6 +180,7 @@ class StatusBarManager {
         this.statusBarItem.dispose();
         this.getFileActionItems().forEach(item => item.dispose());
         this.changeNavItem = undefined;
+        this.nextItem = undefined;
         this.keepAllItem = undefined;
         this.revertAllItem = undefined;
     }

@@ -486,6 +486,60 @@ function activate(context) {
     };
     context.subscriptions.push(vscode.commands.registerCommand('diffTracker.goToNextChange', () => jumpToChange(1)));
     context.subscriptions.push(vscode.commands.registerCommand('diffTracker.goToPreviousChange', () => jumpToChange(-1)));
+    // 状态栏「N 处变更」入口：一个按钮收拢四个动作，避免编辑器标题栏/CodeLens 挤不下
+    context.subscriptions.push(vscode.commands.registerCommand('diffTracker.showFileActions', async (filePathOrItem) => {
+        const editor = vscode.window.activeTextEditor;
+        const filePath = resolveFilePath(filePathOrItem)
+            || (editor && editor.document.uri.scheme === 'file' ? editor.document.uri.fsPath : undefined);
+        if (!filePath) {
+            return false;
+        }
+        const blocks = diffTracker.getChangeBlocks(filePath) || [];
+        if (blocks.length === 0) {
+            vscode.window.showInformationMessage('差异追踪：当前文件没有待处理的变更');
+            return false;
+        }
+        const fileName = filePath.split(/[\\/]/).pop() || filePath;
+        const picked = await vscode.window.showQuickPick([
+            {
+                label: '$(arrow-down) 下一处变更',
+                description: 'F7',
+                action: 'next'
+            },
+            {
+                label: '$(arrow-up) 上一处变更',
+                description: 'Shift+F7',
+                action: 'previous'
+            },
+            {
+                label: '$(check) 保留本文件全部更改',
+                description: '接受为新基线',
+                action: 'keep'
+            },
+            {
+                label: '$(discard) 撤销本文件全部更改',
+                description: '需二次确认',
+                action: 'revert'
+            }
+        ], {
+            placeHolder: `差异追踪：${fileName} · 共 ${blocks.length} 处变更`
+        });
+        if (!picked) {
+            return false;
+        }
+        switch (picked.action) {
+            case 'next':
+                return jumpToChange(1);
+            case 'previous':
+                return jumpToChange(-1);
+            case 'keep':
+                return vscode.commands.executeCommand('diffTracker.keepAllBlocksInFile', filePath);
+            case 'revert':
+                return vscode.commands.executeCommand('diffTracker.revertAllChangesInFile', filePath);
+            default:
+                return false;
+        }
+    }));
     context.subscriptions.push(vscode.commands.registerCommand('diffTracker.showInlineDiffActive', async () => {
         const editor = vscode.window.activeTextEditor;
         if (!editor || editor.document.uri.scheme !== 'file') {

@@ -60,11 +60,12 @@ class StatusBarManager {
         // Initialize
         this.updateStatusBar(this.diffTracker.getIsRecording());
         this.statusBarItem.show();
-        // 当前文件的「跳到下一处」按钮：常驻可见，处理完一处后点它接着往下走
+        // 当前文件的变更入口：常驻在状态栏，不受编辑区宽度影响。
+        // 点一下弹出「上一处 / 下一处 / 全部保留 / 全部撤销」，不用再去翻编辑器标题栏。
         this.changeNavItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 99);
-        this.changeNavItem.command = 'diffTracker.goToNextChange';
-        this.changeNavItem.text = '$(arrow-down) 下一处';
-        this.changeNavItem.tooltip = '点击跳到下一处变更（F7）\nShift+F7 跳到上一处\n只在当前文件有未处理变更时出现';
+        this.changeNavItem.command = 'diffTracker.showFileActions';
+        this.changeNavItem.text = '$(diff) 处理变更';
+        this.changeNavItem.tooltip = '点击选择：下一处 / 上一处 / 全部保留 / 全部撤销\nF7 直接跳到下一处，Shift+F7 上一处\n只在当前文件有未处理变更时出现';
     }
     updateChangeNav(hasChanges, blockCount) {
         if (!this.changeNavItem) {
@@ -74,7 +75,7 @@ class StatusBarManager {
             this.changeNavItem.hide();
             return;
         }
-        this.changeNavItem.text = `$(arrow-down) 下一处 · ${blockCount} 处`;
+        this.changeNavItem.text = `$(diff) ${blockCount} 处变更`;
         this.changeNavItem.show();
     }
     buildChangeSummary() {

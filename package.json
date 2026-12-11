@@ -332,6 +332,12 @@
         "title": "撤销本文件全部更改（需确认）",
         "category": "差异追踪",
         "icon": "$(discard)"
+      },
+      {
+        "command": "diffTracker.showFileActions",
+        "title": "处理当前文件变更…",
+        "category": "差异追踪",
+        "icon": "$(diff)"
       }
     ],
     "menus": {

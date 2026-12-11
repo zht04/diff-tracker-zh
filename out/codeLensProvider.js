@@ -95,13 +95,16 @@ class DiffCodeLensProvider {
             return [];
         }
         const codeLenses = [];
-        // 文件级工具条：放在文件第一行上方，等于「文件内的操作栏」
+        // 文件级工具条：放在文件第一行上方，等于「文件内的操作栏」。
+        // 编辑区一窄（比如右侧开着 AI 面板），这一行的按钮就会连同行内文字一起被
+        // 截断，所以只保留 3 个最短、最高频的动作；上一处 / 处数 / 网页面板等
+        // 放到 F7、状态栏和右键菜单里，不再占用这里的横向空间。
         const topRange = new vscode.Range(0, 0, 0, 0);
         codeLenses.push(new vscode.CodeLens(topRange, {
-            title: '↩ 全部撤销',
-            command: 'diffTracker.revertAllBlocksInFile',
-            arguments: [filePath],
-            tooltip: '撤销本文件的全部更改'
+            title: '↓ 下一处',
+            command: 'diffTracker.goToNextChange',
+            arguments: [],
+            tooltip: `跳到下一处变更（F7）· 本文件共 ${blocks.length} 处`
         }));
         codeLenses.push(new vscode.CodeLens(topRange, {
             title: '✓ 全部保留',
@@ -110,21 +113,10 @@ class DiffCodeLensProvider {
             tooltip: '接受本文件的全部更改'
         }));
         codeLenses.push(new vscode.CodeLens(topRange, {
-            title: '↑ 上一处',
-            command: 'diffTracker.goToPreviousChange',
-            arguments: [],
-            tooltip: '跳到上一处变更（Shift+F7）'
-        }));
-        codeLenses.push(new vscode.CodeLens(topRange, {
-            title: '↓ 下一处',
-            command: 'diffTracker.goToNextChange',
-            arguments: [],
-            tooltip: '跳到下一处变更（F7）'
-        }));
-        codeLenses.push(new vscode.CodeLens(topRange, {
-            title: `${blocks.length} 处变更`,
-            command: '',
-            arguments: []
+            title: '↩ 全部撤销',
+            command: 'diffTracker.revertAllBlocksInFile',
+            arguments: [filePath],
+            tooltip: '撤销本文件的全部更改'
         }));
         // Block-level actions
         blocks.forEach((block, index) => {

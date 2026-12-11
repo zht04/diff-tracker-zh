@@ -2,7 +2,7 @@
   "name": "diff-tracker-zh",
   "displayName": "差异追踪 中文版（Diff Tracker CN）",
   "description": "基于 DiffTracker（MIT）修改的中文版：自动记录、只显示外部写入（AI 改动）、全中文界面",
-  "version": "0.6.5",
+  "version": "0.6.3",
   "publisher": "zht",
   "author": "zht（基于 Wizyoung 的 DiffTracker 修改）",
   "repository": {

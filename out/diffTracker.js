@@ -1376,8 +1376,9 @@ class DiffTracker {
      */
     async keepAllChangesInFile(filePath) {
         const tracked = this.trackedChanges.get(filePath);
-        let currentContent = tracked?.currentContent;
-        if (!currentContent) {
+        // 已删除的文件 currentContent 就是空串，不能按「取不到内容」处理，否则「保留删除」会失败
+        let currentContent = tracked ? tracked.currentContent : undefined;
+        if (currentContent === undefined) {
             let doc = vscode.workspace.textDocuments.find(d => d.uri.fsPath === filePath);
             if (!doc) {
                 try {

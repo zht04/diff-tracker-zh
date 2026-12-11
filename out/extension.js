@@ -72,6 +72,21 @@ function extractIsDeleted(filePathOrItem) {
     }
     return filePathOrItem?.isDeleted === true;
 }
+/**
+ * 取目标文件路径：优先用命令参数（树节点 / Uri / 路径），没有则退回当前编辑器。
+ * 编辑器标题栏的按钮不会带参数，只能靠当前编辑器定位。
+ */
+function resolveFilePath(filePathOrItem) {
+    const fromArg = extractFilePath(filePathOrItem);
+    if (typeof fromArg === 'string' && fromArg.length > 0) {
+        return fromArg;
+    }
+    const editor = vscode.window.activeTextEditor;
+    if (editor && editor.document.uri.scheme === 'file') {
+        return editor.document.uri.fsPath;
+    }
+    return undefined;
+}
 function getDefaultOpenMode() {
     const config = vscode.workspace.getConfiguration('diffTracker');
     const mode = config.get('defaultOpenMode', 'webview');
@@ -98,8 +113,29 @@ function activate(context) {
     context.subscriptions.push(changesTreeView);
     // Register settings tree view
     context.subscriptions.push(vscode.window.registerTreeDataProvider('diffTracker.settingsView', settingsTreeDataProvider));
+    // 编辑器标题栏按钮只在「当前文件确实有未处理的变更」时出现，避免在每个文件上都堆一串按钮
+    const FILE_CHANGES_CONTEXT_KEY = 'diffTracker.hasFileChanges';
+    let hasFileChangesState;
+    const updateFileChangesContext = () => {
+        const editor = vscode.window.activeTextEditor;
+        let has = false;
+        if (editor && editor.document.uri.scheme === 'file' && diffTracker.getIsRecording()) {
+            try {
+                has = diffTracker.getChangeBlocks(editor.document.uri.fsPath).length > 0;
+            }
+            catch {
+                has = false;
+            }
+        }
+        if (has === hasFileChangesState) {
+            return;
+        }
+        hasFileChangesState = has;
+        void vscode.commands.executeCommand('setContext', FILE_CHANGES_CONTEXT_KEY, has);
+    };
     const refreshChangesTree = () => {
         diffTreeDataProvider.refresh();
+        updateFileChangesContext();
         if (!changesTreeView) {
             return;
         }
@@ -117,10 +153,12 @@ function activate(context) {
     const startRecordingFlow = () => {
         diffTracker.startRecording();
         void vscode.commands.executeCommand('setContext', 'diffTracker.isRecording', true);
+        updateFileChangesContext();
     };
     const stopRecordingFlow = () => {
         diffTracker.stopRecording();
         void vscode.commands.executeCommand('setContext', 'diffTracker.isRecording', false);
+        updateFileChangesContext();
     };
     // Register toggle setting command
     context.subscriptions.push(vscode.commands.registerCommand('diffTracker.toggleSetting', async (settingKey) => {
@@ -328,8 +366,12 @@ function activate(context) {
         editor.selection = new vscode.Selection(position, position);
         editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenter);
     }));
-    // Revert all blocks in a file
-    context.subscriptions.push(vscode.commands.registerCommand('diffTracker.revertAllBlocksInFile', async (filePath) => {
+    // Revert all blocks in a file（CodeLens / 网页面板用，点了就执行）
+    context.subscriptions.push(vscode.commands.registerCommand('diffTracker.revertAllBlocksInFile', async (filePathOrItem) => {
+        const filePath = resolveFilePath(filePathOrItem);
+        if (!filePath) {
+            return false;
+        }
         const success = await diffTracker.revertFile(filePath);
         if (success) {
             codeLensProvider.refresh();
@@ -337,8 +379,36 @@ function activate(context) {
         }
         return success;
     }));
+    // 编辑器标题栏用：撤销本文件全部更改（带确认，防止误点）
+    context.subscriptions.push(vscode.commands.registerCommand('diffTracker.revertAllChangesInFile', async (filePathOrItem) => {
+        const filePath = resolveFilePath(filePathOrItem);
+        if (!filePath) {
+            return false;
+        }
+        if (diffTracker.getChangeBlocks(filePath).length === 0) {
+            vscode.window.showInformationMessage('差异追踪：当前文件没有待处理的变更');
+            return false;
+        }
+        const fileName = filePath.split(/[\\/]/).pop() || filePath;
+        const answer = await vscode.window.showWarningMessage(`确定撤销 ${fileName} 的全部更改吗？此操作无法恢复。`, { modal: true }, '撤销', '取消');
+        if (answer !== '撤销') {
+            return false;
+        }
+        const success = await diffTracker.revertFile(filePath);
+        if (success) {
+            codeLensProvider.refresh();
+            refreshChangesTree();
+            decorationManager.clearAllDecorations();
+            vscode.window.showInformationMessage(`差异追踪：${fileName} 已还原为原始内容`);
+        }
+        return success;
+    }));
     // Keep all blocks in a file (accept all changes)
-    context.subscriptions.push(vscode.commands.registerCommand('diffTracker.keepAllBlocksInFile', async (filePath) => {
+    context.subscriptions.push(vscode.commands.registerCommand('diffTracker.keepAllBlocksInFile', async (filePathOrItem) => {
+        const filePath = resolveFilePath(filePathOrItem);
+        if (!filePath) {
+            return false;
+        }
         const success = await diffTracker.keepAllChangesInFile(filePath);
         if (success) {
             codeLensProvider.refresh();
@@ -346,6 +416,70 @@ function activate(context) {
         }
         return success;
     }));
+    // 树视图：保留单个文件的全部更改
+    context.subscriptions.push(vscode.commands.registerCommand('diffTracker.keepFile', async (filePathOrItem) => {
+        const filePath = resolveFilePath(filePathOrItem);
+        if (!filePath) {
+            return false;
+        }
+        const success = await diffTracker.keepAllChangesInFile(filePath);
+        if (success) {
+            const fileName = filePath.split(/[\\/]/).pop() || filePath;
+            codeLensProvider.refresh();
+            refreshChangesTree();
+            vscode.window.showInformationMessage(`差异追踪：已接受 ${fileName} 的全部更改`);
+        }
+        return success;
+    }));
+    // 在当前文件里跳到上一处 / 下一处变更（处理后原地继续，不用自己找）
+    const jumpToChange = async (direction) => {
+        const editor = vscode.window.activeTextEditor;
+        if (!editor || editor.document.uri.scheme !== 'file') {
+            return false;
+        }
+        const filePath = editor.document.uri.fsPath;
+        const blocks = diffTracker.getChangeBlocks(filePath);
+        if (blocks.length === 0) {
+            vscode.window.showInformationMessage('差异追踪：当前文件没有待处理的变更');
+            return false;
+        }
+        const ordered = blocks.slice().sort((a, b) => a.startLine - b.startLine);
+        const currentLine = editor.selection.active.line;
+        let targetIndex = -1;
+        let wrapped = false;
+        if (direction > 0) {
+            targetIndex = ordered.findIndex(block => block.startLine - 1 > currentLine);
+            if (targetIndex < 0) {
+                targetIndex = 0;
+                wrapped = true;
+            }
+        }
+        else {
+            for (let i = ordered.length - 1; i >= 0; i--) {
+                if (ordered[i].startLine - 1 < currentLine) {
+                    targetIndex = i;
+                    break;
+                }
+            }
+            if (targetIndex < 0) {
+                targetIndex = ordered.length - 1;
+                wrapped = true;
+            }
+        }
+        const target = ordered[targetIndex];
+        const maxLine = Math.max(0, editor.document.lineCount - 1);
+        const line = Math.min(Math.max(0, target.startLine - 1), maxLine);
+        const position = new vscode.Position(line, 0);
+        editor.selection = new vscode.Selection(position, position);
+        editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+        const hint = wrapped
+            ? `差异追踪：已${direction > 0 ? '从头' : '从末尾'}循环 · 第 ${targetIndex + 1} / ${ordered.length} 处变更`
+            : `差异追踪：第 ${targetIndex + 1} / ${ordered.length} 处变更`;
+        vscode.window.setStatusBarMessage(hint, 2500);
+        return true;
+    };
+    context.subscriptions.push(vscode.commands.registerCommand('diffTracker.goToNextChange', () => jumpToChange(1)));
+    context.subscriptions.push(vscode.commands.registerCommand('diffTracker.goToPreviousChange', () => jumpToChange(-1)));
     context.subscriptions.push(vscode.commands.registerCommand('diffTracker.showInlineDiffActive', async () => {
         const editor = vscode.window.activeTextEditor;
         if (!editor || editor.document.uri.scheme !== 'file') {
@@ -517,6 +651,7 @@ function activate(context) {
     }));
     // Update decorations when switching editors
     context.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(editor => {
+        updateFileChangesContext();
         if (editor) {
             decorationManager.updateDecorations(editor);
         }

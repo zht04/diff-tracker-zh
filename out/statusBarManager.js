@@ -60,6 +60,22 @@ class StatusBarManager {
         // Initialize
         this.updateStatusBar(this.diffTracker.getIsRecording());
         this.statusBarItem.show();
+        // 当前文件的「跳到下一处」按钮：常驻可见，处理完一处后点它接着往下走
+        this.changeNavItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 99);
+        this.changeNavItem.command = 'diffTracker.goToNextChange';
+        this.changeNavItem.text = '$(arrow-down) 下一处';
+        this.changeNavItem.tooltip = '点击跳到下一处变更（F7）\nShift+F7 跳到上一处\n只在当前文件有未处理变更时出现';
+    }
+    updateChangeNav(hasChanges, blockCount) {
+        if (!this.changeNavItem) {
+            return;
+        }
+        if (!hasChanges || !blockCount) {
+            this.changeNavItem.hide();
+            return;
+        }
+        this.changeNavItem.text = `$(arrow-down) 下一处 · ${blockCount} 处`;
+        this.changeNavItem.show();
     }
     buildChangeSummary() {
         if (!this.diffTracker.getIsRecording()) {
@@ -137,6 +153,10 @@ class StatusBarManager {
             this.trackChangesListener = undefined;
         }
         this.statusBarItem.dispose();
+        if (this.changeNavItem) {
+            this.changeNavItem.dispose();
+            this.changeNavItem = undefined;
+        }
     }
 }
 exports.StatusBarManager = StatusBarManager;

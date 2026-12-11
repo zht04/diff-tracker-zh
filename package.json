@@ -411,26 +411,28 @@
           "command": "diffTracker.showWebviewDiffActive",
           "when": "resourceScheme == file && diffTracker.isRecording",
           "group": "navigation"
-        },
+        }
+      ],
+      "editor/context": [
         {
           "command": "diffTracker.goToPreviousChange",
-          "when": "resourceScheme == file && diffTracker.hasFileChanges",
-          "group": "navigation@5"
+          "when": "editorTextFocus && diffTracker.hasFileChanges",
+          "group": "diffTracker@1"
         },
         {
           "command": "diffTracker.goToNextChange",
-          "when": "resourceScheme == file && diffTracker.hasFileChanges",
-          "group": "navigation@6"
+          "when": "editorTextFocus && diffTracker.hasFileChanges",
+          "group": "diffTracker@2"
         },
         {
           "command": "diffTracker.keepAllBlocksInFile",
-          "when": "resourceScheme == file && diffTracker.hasFileChanges",
-          "group": "navigation@7"
+          "when": "editorTextFocus && diffTracker.hasFileChanges",
+          "group": "diffTracker@3"
         },
         {
           "command": "diffTracker.revertAllChangesInFile",
-          "when": "resourceScheme == file && diffTracker.hasFileChanges",
-          "group": "navigation@8"
+          "when": "editorTextFocus && diffTracker.hasFileChanges",
+          "group": "diffTracker@4"
         }
       ]
     },
@@ -439,6 +441,16 @@
         "command": "diffTracker.toggleRecording",
         "key": "shift+alt+d",
         "mac": "shift+option+d"
+      },
+      {
+        "command": "diffTracker.goToNextChange",
+        "key": "f7",
+        "when": "editorTextFocus && diffTracker.hasFileChanges"
+      },
+      {
+        "command": "diffTracker.goToPreviousChange",
+        "key": "shift+f7",
+        "when": "editorTextFocus && diffTracker.hasFileChanges"
       }
     ]
   },

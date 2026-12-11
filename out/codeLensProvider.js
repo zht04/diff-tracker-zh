@@ -95,7 +95,7 @@ class DiffCodeLensProvider {
             return [];
         }
         const codeLenses = [];
-        // File-level actions at the very top (line 0)
+        // 文件级工具条：放在文件第一行上方，等于「文件内的操作栏」
         const topRange = new vscode.Range(0, 0, 0, 0);
         codeLenses.push(new vscode.CodeLens(topRange, {
             title: '↩ 全部撤销',
@@ -108,6 +108,18 @@ class DiffCodeLensProvider {
             command: 'diffTracker.keepAllBlocksInFile',
             arguments: [filePath],
             tooltip: '接受本文件的全部更改'
+        }));
+        codeLenses.push(new vscode.CodeLens(topRange, {
+            title: '↑ 上一处',
+            command: 'diffTracker.goToPreviousChange',
+            arguments: [],
+            tooltip: '跳到上一处变更（Shift+F7）'
+        }));
+        codeLenses.push(new vscode.CodeLens(topRange, {
+            title: '↓ 下一处',
+            command: 'diffTracker.goToNextChange',
+            arguments: [],
+            tooltip: '跳到下一处变更（F7）'
         }));
         codeLenses.push(new vscode.CodeLens(topRange, {
             title: `${blocks.length} 处变更`,

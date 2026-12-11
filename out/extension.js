@@ -116,16 +116,22 @@ function activate(context) {
     // 编辑器标题栏按钮只在「当前文件确实有未处理的变更」时出现，避免在每个文件上都堆一串按钮
     const FILE_CHANGES_CONTEXT_KEY = 'diffTracker.hasFileChanges';
     let hasFileChangesState;
+    let lastBlockCount = -1;
     const updateFileChangesContext = () => {
         const editor = vscode.window.activeTextEditor;
-        let has = false;
+        let count = 0;
         if (editor && editor.document.uri.scheme === 'file' && diffTracker.getIsRecording()) {
             try {
-                has = diffTracker.getChangeBlocks(editor.document.uri.fsPath).length > 0;
+                count = diffTracker.getChangeBlocks(editor.document.uri.fsPath).length;
             }
             catch {
-                has = false;
+                count = 0;
             }
+        }
+        const has = count > 0;
+        if (count !== lastBlockCount) {
+            lastBlockCount = count;
+            statusBarManager.updateChangeNav(has, count);
         }
         if (has === hasFileChangesState) {
             return;
